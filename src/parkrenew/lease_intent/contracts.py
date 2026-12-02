@@ -45,3 +45,4 @@ class LeaseIntentInquiry:
     replacements: tuple[tuple[int, int, str], ...]
     edition: dict
     continuation: bool = False
+    fired: tuple[tuple[str, ...], ...] = ()

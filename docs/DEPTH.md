@@ -13,6 +13,7 @@
 | M5 特征兼容 | 按采样和到达双时点读取审核小时，并提供明确的目录兜底。 | observations | `src/parkrenew/tenure_signals/contracts.py` `src/parkrenew/tenure_signals/history.py` `src/parkrenew/tenure_signals/service.py` | `tests/test_tenure_signals.py` |
 | M6 业务裁决 | 按照目录、匹配证据和实测信号编排经过互斥分组的车位续租入口。 | renew | `src/parkrenew/renewal_trials/contracts.py` `src/parkrenew/renewal_trials/selection.py` `src/parkrenew/renewal_trials/service.py` | `tests/test_renewal_trials.py` |
 | M7 签发和回读 | 生成经过互斥分组的车位续租入口的可追溯摘要，根据实时生效版本校验反馈与回读。 | receipt、feedback | `src/parkrenew/lease_handoff/contracts.py` `src/parkrenew/lease_handoff/audit.py` `src/parkrenew/lease_handoff/service.py` | `tests/test_lease_handoff.py` |
+| M8 词典验收 | 用同一批首问和续问只读回放候选词典，决定本次能发布哪些新叫法，签发绑定上游版本。 | lexicon_review、lexicon_release | `src/parkrenew/lexicon_release/contracts.py` `src/parkrenew/lexicon_release/service.py` | `tests/test_lexicon_release.py` |
 
 ## 边界与回归验证
 
@@ -28,5 +29,9 @@
 | TRAP-50 | 两个通道原始分数尺度不同 | 原始分值较大的路线盖过其他候选 | 按名次融合并用固定输入对账 | `src/parkrenew/renewal_recall/matching.py` | `tests/test_renewal_recall.py::TestRecall::test_reciprocal_rank_resists_raw_score_scale` |
 | TRAP-53 | 无关的长查询和当前请求混跑 | 跨请求状态影响当前分数 | 每个查询用自己的词集合与上下文 | `src/parkrenew/renewal_recall/service.py` | `tests/test_renewal_recall.py::TestRecall::test_prior_query_does_not_change_scores_for_current_request` |
 | TRAP-54 | 更新词典、目录或权限后继续使用旧回执 | 新版本仍返回旧候选或旧证据 | 为索引键和回执绑定上游版本 | `src/parkrenew/lease_handoff/audit.py` | `tests/test_lease_handoff.py::TestReceipt::test_stale_receipt_rejected_even_on_repeat` |
+| TRAP-61 | 新叫法让原本查得到的可办车位消失 | 整批照单发布把回归带上线 | 逐条叫法单独回放定位肇事者，其余叫法照常签发 | `src/parkrenew/lexicon_release/service.py` | `tests/test_lexicon_release.py::TestLexiconRelease::test_regression_holds_culprit_and_split_unsafe_partner` |
+| TRAP-62 | 叫法拆开后续问接错车位 | 部分发布产生未验收的会话行为 | 续问必须落在基线或整批结果上，否则同组叫法一起扣留 | `src/parkrenew/lexicon_release/service.py` | `tests/test_lexicon_release.py::TestLexiconRelease::test_regression_holds_culprit_and_split_unsafe_partner` |
+| TRAP-63 | 验收后上游目录更新或回退 | 按过期验收签发新词典 | 验收绑定上游版本，失效后重新验收前不签发 | `src/parkrenew/lexicon_release/service.py` | `tests/test_lexicon_release.py::TestLexiconRelease::test_upstream_update_and_rollback_invalidate_assessment` |
+| TRAP-64 | 同一批发布被重试 | 重试生成重复世代或覆盖原结果 | 发布记录只生效一次，重试拿回原签发结果 | `src/parkrenew/lexicon_release/service.py` | `tests/test_lexicon_release.py::TestLexiconRelease::test_clean_batch_releases_together_and_retry_returns_original` |
 
 版本、金额和数量均以响应中的来源数据复核。单候选倒排分数与解析式对账，放大一路分数后名次融合结果须保持稳定。

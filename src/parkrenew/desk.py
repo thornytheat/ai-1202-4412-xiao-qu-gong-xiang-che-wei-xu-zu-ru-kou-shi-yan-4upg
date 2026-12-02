@@ -4,6 +4,7 @@ from time import time
 from .storage import RenewLedger, Problem, as_object, fingerprint, key, number, whole
 from .lease_intent.service import LeaseIntentRewriter
 from .lease_options.service import LeaseOptionsCatalog
+from .lexicon_release.service import LexiconReleaseGate
 from .permit_scope.contracts import PermitScopeDemand
 from .permit_scope.service import PermitScopeRestrictions
 from .renewal_recall.service import RenewalRecallFinder
@@ -27,9 +28,11 @@ class RenewDesk:
         self.decider = RenewalTrialsDeskDecision(settings)
         self.receipts = LeaseHandoffReceipts(settings)
         self.experiments = Experiments()
+        self.release_gate = LexiconReleaseGate(settings, self.shadow_turn, self.clock)
         self.commands = {'stage': self.catalog.stage, 'publish': self.catalog.publish, 'restore': self.catalog.restore,
                          'lexicon': self.rewrite.update, 'restrictions': self.policies.update,
-                         'observations': self.features.append}
+                         'observations': self.features.append,
+                         'lexicon_review': self.release_gate.review, 'lexicon_release': self.release_gate.release}
         self.streams = ['catalog', 'lexicon', 'restrictions', 'observations']
         if self.experiments is not None:
             self.streams.append('experiments')
@@ -123,6 +126,23 @@ class RenewDesk:
         if checked['as_of'] > renewal_case['at'] or checked['subject'] != renewal_case['subject']:
             raise Problem('invalid_conversation','previous turn must refer to same earlier subject',409)
         return checked['context_terms']
+
+    def shadow_turn(self, journal, renewal_case, memory, lexicon_edition):
+        # Read-only probe for lexicon acceptance: one conversation turn is evaluated
+        # against the live catalog under a candidate lexicon, without receipts or exposures.
+        now = self.clock()
+        actor_request = PermitScopeDemand.read(renewal_case, 'reader')
+        published, renewal_entries = self.catalog.at(journal, now)
+        renewal_case_terms = self.rewrite.prepare(journal, renewal_case, now, memory, edition=lexicon_edition)
+        clearance = self.policies.apply(journal, renewal_entries, renewal_case_terms, actor_request, now)
+        versions = dict(zip(('catalog','lexicon','restrictions'),(published,renewal_case_terms.edition,clearance.edition)))
+        results = self.finder.search(renewal_case_terms, clearance.accepted, versions)
+        relevant = {card.renewal_code for card in results.matches}
+        renewal_candidates = tuple(item for item in clearance.accepted if item.renewal_code in relevant)
+        _, feature_map = self.features.at(journal, renewal_candidates, now)
+        picked = self.decider.choose(renewal_candidates, results.matches, feature_map, renewal_case_terms,
+                                     actor_request, renewal_case, now, (), None)
+        return renewal_case_terms, tuple(line.candidate.renewal_code for line in picked.lines)
 
     def decide_live(self, permit_book_transaction, renewal_case_demand, renewal_case, live, revisions, now, words, recall, renewal_entries, values):
         when = renewal_case['at']

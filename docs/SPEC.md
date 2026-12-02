@@ -22,3 +22,9 @@
 
 `renewal_entry` 是最终列表，`selection` 是给社区共享停车运营的业务摘要。`rejected` 给出过滤原因汇总，未授权条目不参与候选统计。`binding` 记录目录、词典、限制和观测版本。上游换版后旧回执返回 `edition_changed`，客户端以新请求编号重新查询。反馈字段为 `request_id, action_id, kind, item_id, note`，同一 `action_id` 可安全重试。
 本服务支持 `experiment`，签发实验配置并按同一流量层去重。
+
+## 词典验收与发布
+
+`POST /api/admin/lexicon_review` 用 `batch, expected_generation, entries, probes` 给一批新叫法做上线验收。`entries` 是下一版词典全量，只允许新增或改写叫法，退役旧叫法请走 `lexicon`。`probes` 是同一批首问与续问会话，`conversation` 唯一，每轮可带 `text, scope, district, category, shift_hours, amount, limit`。验收以当前目录、限制和观测版本逐轮只读模拟：新叫法让原本查得到的可办车位消失记 `regression`；拆开部分叫法后，续问落到既非基线也非整批结果的车位记 `follow_up_mismatch`。响应给出 `approved`、`held`、`units`、逐会话回放和可签发的 `edition_entries`，并绑定验收时的上游版本。同一 `batch` 同一内容重复验收返回原结果；上游版本变化后重复验收会重新评估。
+
+`POST /api/admin/lexicon_release` 用 `batch, effective_at` 签发验收通过的叫法，发布内容为验收时算定的 `edition_entries`。验收后目录、限制或观测发生更新或回退，旧验收随之失效，得到 `assessment_stale`，须重新 `lexicon_review` 才能签发。同一批发布重试只生效一次并返回原签发结果；换 `effective_at` 重试得到 409。全部叫法被扣留的批次得到 `nothing_to_release`。

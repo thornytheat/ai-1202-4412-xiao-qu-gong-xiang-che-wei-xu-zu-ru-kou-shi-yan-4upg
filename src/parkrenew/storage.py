@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS receipts (
     principal TEXT NOT NULL, request_id TEXT NOT NULL, request_digest TEXT NOT NULL,
     result TEXT NOT NULL, PRIMARY KEY(principal, request_id)
 );
+CREATE TABLE IF NOT EXISTS release_batches (
+    batch TEXT PRIMARY KEY, payload TEXT NOT NULL,
+    assessment TEXT NOT NULL, released TEXT
+);
 CREATE TABLE IF NOT EXISTS actions (
     principal TEXT NOT NULL, action_id TEXT NOT NULL, request_id TEXT NOT NULL,
     item_id TEXT NOT NULL, kind TEXT NOT NULL, happened INTEGER NOT NULL, extra TEXT NOT NULL,
@@ -179,6 +183,22 @@ class RenewJournal:
     def save_receipt(self, steward_principal, request_id, digest, tenancy_result):
         self.sql.execute('INSERT INTO receipts VALUES (?,?,?,?)',
                          (steward_principal, request_id, digest, encoded(tenancy_result)))
+
+    def release_batch(self, batch):
+        permit_book_row = self.sql.execute('SELECT * FROM release_batches WHERE batch=?', (batch,)).fetchone()
+        if permit_book_row is None:
+            return None
+        released = permit_book_row['released']
+        return {'payload': permit_book_row['payload'], 'assessment': json.loads(permit_book_row['assessment']),
+                'released': json.loads(released) if released else None}
+
+    def save_release_batch(self, batch, payload, assessment):
+        self.sql.execute('INSERT INTO release_batches(batch,payload,assessment,released) VALUES (?,?,?,NULL) '
+                         'ON CONFLICT(batch) DO UPDATE SET payload=excluded.payload,assessment=excluded.assessment,released=NULL',
+                         (batch, payload, encoded(assessment)))
+
+    def mark_released(self, batch, tenancy_result):
+        self.sql.execute('UPDATE release_batches SET released=? WHERE batch=?', (encoded(tenancy_result), batch))
 
     def action(self, steward_principal, action_id):
         permit_book_row = self.sql.execute('SELECT * FROM actions WHERE principal=? AND action_id=?',

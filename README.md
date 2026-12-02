@@ -25,7 +25,7 @@ python3 -m parkrenew versions
 python3 -m parkrenew serve --seed
 ```
 
-`--input` 可以读取由 `working_register.json` 的 `query` 对象另存的请求。`load` 接收登记、签发、恢复、词典、限制和观测 JSON。
+`--input` 可以读取由 `working_register.json` 的 `query` 对象另存的请求。`load` 接收登记、签发、恢复、词典、限制和观测 JSON。词典换版走 `load lexicon_review`（上线验收）与 `load lexicon_release`（签发），用同一批首问和续问决定本次能发布哪些新叫法，详见 [接口与运行数据](docs/SPEC.md)。
 
 ## Compose
 

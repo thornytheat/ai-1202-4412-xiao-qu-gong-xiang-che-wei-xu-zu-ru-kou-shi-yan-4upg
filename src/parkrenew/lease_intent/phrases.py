@@ -66,7 +66,11 @@ def compile_rules(permit_book_rows):
 
 
 def rewrite_spans(tokens, rules):
-    """Resolve legacy naming chains without changing immutable source coordinates."""
+    """Resolve legacy naming chains without changing immutable source coordinates.
+
+    Each span carries the source signatures of every alias that fired, including
+    the aliases only traversed while resolving a naming chain.
+    """
     table = match_table(tokens, rules)
     edges = {token_values(rule.source): rule.target for rule in rules}
     lease_record_chosen = []
@@ -86,6 +90,6 @@ def rewrite_spans(tokens, rules):
                 break
             visited[canonical] = renewal_name
             renewal_name = edges[canonical]
-        lease_record_chosen.append((tokens[position].start, tokens[end - 1].end, renewal_name))
+        lease_record_chosen.append((tokens[position].start, tokens[end - 1].end, renewal_name, tuple(visited)))
         position = end
     return lease_record_chosen
